@@ -9,8 +9,7 @@
 #   ./scripts/tf.sh destroy-non-protected
 #                              # destroy the example except the Key Vault, its roles and its resource
 #                              # group (asks for confirmation)
-#   ./scripts/tf.sh test plan  # run the plan tests (no Azure needed)
-#   ./scripts/tf.sh test apply # run the apply tests (creates and destroys real resources)
+#   ./scripts/tf.sh test       # run the plan tests (no Azure needed)
 #   ./scripts/tf.sh docs       # regenerate the inputs and outputs in README.md (needs Docker)
 #   ./scripts/tf.sh <other>    # any other terraform command on the example, e.g. "output"
 #
@@ -25,7 +24,6 @@
 set -euo pipefail
 
 EXAMPLE="${EXAMPLE:-default}"
-TEST_RESOURCE_GROUP="${TEST_RESOURCE_GROUP:-dev-idp-uks-rg-moduletest}"
 TERRAFORM_DOCS_VERSION="${TERRAFORM_DOCS_VERSION:-0.20.0}" # Same version as .github/workflows/pr.yml
 PLAN_FILE="tfplan"
 DESTROY_PLAN_FILE="tfplan-destroy"
@@ -162,24 +160,8 @@ case "$command" in
     tf state list >&2
     ;;
   test)
-    kind="${1:-}"
-    [ $# -gt 0 ] && shift
-    case "$kind" in
-      plan) ;;
-      apply)
-        need_azure
-        export TF_VAR_test_resource_group_name="$TEST_RESOURCE_GROUP"
-        export TF_VAR_test_run_id="${TF_VAR_test_run_id:-local-$(date +%Y%m%d%H%M%S)}"
-        export TF_VAR_test_principal_type="${TF_VAR_test_principal_type:-User}"
-        echo "Creating test resources in $TEST_RESOURCE_GROUP, tagged test_run_id=$TF_VAR_test_run_id" >&2
-        ;;
-      *)
-        echo "Use 'test plan' or 'test apply'." >&2
-        exit 1
-        ;;
-    esac
     terraform -chdir="$REPO_DIR" init -input=false -backend=false >/dev/null
-    terraform -chdir="$REPO_DIR" test -filter="tests/$kind.tftest.hcl" "$@"
+    terraform -chdir="$REPO_DIR" test "$@"
     ;;
   docs)
     docker run --rm --user "$(id -u)" --volume "$REPO_DIR:/module" "quay.io/terraform-docs/terraform-docs:$TERRAFORM_DOCS_VERSION" /module

@@ -66,8 +66,7 @@ Pin `ref` to a release. See [examples/default](examples/default) for the smalles
 
 ```bash
 ./scripts/tf.sh validate                  # formatting, the module and both examples
-./scripts/tf.sh test plan                 # plan tests, no Azure needed
-./scripts/tf.sh test apply                # apply tests, creates and destroys real resources
+./scripts/tf.sh test                      # plan tests, no Azure needed
 EXAMPLE=complete ./scripts/tf.sh plan     # plan an example
 EXAMPLE=complete ./scripts/tf.sh apply
 EXAMPLE=complete ./scripts/tf.sh destroy-non-protected   # keep the vault, destroy the rest

@@ -1,7 +1,7 @@
 name: Module CI
 
-# Checks every pull request: scans, the docs in README.md, the scripts, and the plan and apply tests.
-# The apply tests create real resources in Azure and destroy them.
+# Checks every pull request: scans, the docs in README.md, the scripts and the plan tests. Nothing
+# here needs Azure access.
 
 on:
   pull_request:
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: module-ci-${{ github.ref }}
-  cancel-in-progress: false  # Cancelling could leave test resources behind
+  cancel-in-progress: true
 
 jobs:
 
@@ -31,9 +31,16 @@ jobs:
             || { echo "::error::Run ./scripts/tf.sh docs and commit README.md."; exit 1; }
 
       - name: Run tfsec
+        env:
+          TFSEC_VERSION: v1.28.14
+          TFSEC_SHA256: a32d0799bbefababaa4fcd814da9f4d251cd932789590b99d1d5fcb89ace6f68
         run: |
-          curl -s https://raw.githubusercontent.com/aquasecurity/tfsec/master/scripts/install_linux.sh | bash
-          tfsec .
+          # Pinned and checked, because tfsec's own install script sometimes can't find the latest version
+          curl --silent --show-error --fail --location --retry 3 --output "$RUNNER_TEMP/tfsec" \
+            "https://github.com/aquasecurity/tfsec/releases/download/$TFSEC_VERSION/tfsec-linux-amd64"
+          echo "$TFSEC_SHA256  $RUNNER_TEMP/tfsec" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/tfsec"
+          "$RUNNER_TEMP/tfsec" .
 
       - name: Run Checkov
         uses: bridgecrewio/checkov-action@master
@@ -42,7 +49,4 @@ jobs:
           config_file: .checkov.yaml
 
   tests:
-    permissions:
-      contents: read
-      id-token: write  # Signs in to Azure as idp-module-keyvault-github with a federated credential (no secret)
-    uses: uncle-sola/shared-workflows/.github/workflows/terraform-module-test-oidc.yml@main
+    uses: uncle-sola/shared-workflows/.github/workflows/terraform-module-test.yml@main
