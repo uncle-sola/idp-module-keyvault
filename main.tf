@@ -53,6 +53,17 @@ resource "azurerm_private_endpoint" "this" {
     is_manual_connection           = false
   }
 
+  dynamic "ip_configuration" {
+    for_each = var.private_endpoint.private_ip_address == null ? [] : [var.private_endpoint.private_ip_address]
+
+    content {
+      name               = "default"
+      private_ip_address = ip_configuration.value
+      subresource_name   = "vault"
+      member_name        = "default"
+    }
+  }
+
   dynamic "private_dns_zone_group" {
     for_each = length(var.private_endpoint.private_dns_zone_ids) > 0 ? [1] : []
 

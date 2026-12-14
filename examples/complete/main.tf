@@ -85,6 +85,7 @@ module "keyvault" {
     name                 = "pep-keyvault-complete"
     subnet_id            = azurerm_subnet.private_endpoints.id
     private_dns_zone_ids = [azurerm_private_dns_zone.keyvault.id]
+    private_ip_address   = "192.168.200.4" # The first address Azure leaves free. Leave out to let Azure choose
   }
 
   role_assignments = {

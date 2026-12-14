@@ -104,13 +104,20 @@ variable "private_endpoint" {
     - `name` - name of the private endpoint.
     - `subnet_id` - subnet to create it in.
     - `private_dns_zone_ids` - privatelink.vaultcore.azure.net zones to register its address in.
+    - `private_ip_address` - fixed address in the subnet, or null to let Azure choose. Changing it recreates the endpoint, not the vault. If any endpoint in a subnet has a fixed address, give them all one, so that Azure can't choose an address you have reserved.
   EOT
   type = object({
     name                 = string
     subnet_id            = string
     private_dns_zone_ids = optional(list(string), [])
+    private_ip_address   = optional(string)
   })
   default = null
+
+  validation {
+    condition     = try(var.private_endpoint.private_ip_address, null) == null || can(cidrnetmask("${var.private_endpoint.private_ip_address}/32"))
+    error_message = "private_endpoint.private_ip_address must be an IPv4 address, e.g. 10.0.1.4."
+  }
 }
 
 # ---------- Access ----------

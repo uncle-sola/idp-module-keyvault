@@ -139,6 +139,42 @@ run "private_endpoint_without_dns" {
   }
 }
 
+run "azure_chooses_the_private_address_by_default" {
+  command = plan
+
+  variables {
+    private_endpoint = {
+      name      = "pep-plan-test"
+      subnet_id = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/snet"
+    }
+  }
+
+  assert {
+    condition     = length(azurerm_private_endpoint.this[0].ip_configuration) == 0
+    error_message = "Callers who set no address must see no change."
+  }
+}
+
+run "the_private_address_can_be_fixed" {
+  command = plan
+
+  variables {
+    private_endpoint = {
+      name               = "pep-plan-test"
+      subnet_id          = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/snet"
+      private_ip_address = "10.0.1.4"
+    }
+  }
+
+  assert {
+    condition = (
+      one(azurerm_private_endpoint.this[0].ip_configuration).private_ip_address == "10.0.1.4" &&
+      one(azurerm_private_endpoint.this[0].ip_configuration).subresource_name == "vault"
+    )
+    error_message = "The endpoint must use the address it was given, for the vault."
+  }
+}
+
 run "roles_and_logging_are_created" {
   command = plan
 
@@ -172,6 +208,18 @@ run "roles_and_logging_are_created" {
 }
 
 # ---------- Refused inputs ----------
+
+run "refuses_a_malformed_private_address" {
+  command = plan
+  variables {
+    private_endpoint = {
+      name               = "pep-plan-test"
+      subnet_id          = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/snet"
+      private_ip_address = "10.0.1.400"
+    }
+  }
+  expect_failures = [var.private_endpoint]
+}
 
 run "refuses_a_name_over_24_characters" {
   command = plan
