@@ -4,7 +4,7 @@
 #   ./scripts/tf.sh init       # download the providers for the example
 #   ./scripts/tf.sh validate   # check the formatting, the module and every example
 #   ./scripts/tf.sh plan       # plan the example and save the plan
-#   ./scripts/tf.sh apply      # apply the saved plan (or plan + apply with a prompt if there is none)
+#   ./scripts/tf.sh apply      # show the saved plan and apply it after a prompt (or plan first if there is none)
 #   ./scripts/tf.sh destroy    # destroy the whole example, Key Vault included (asks for confirmation)
 #   ./scripts/tf.sh destroy-non-protected
 #                              # destroy the example except the Key Vault, its roles and its resource
@@ -16,6 +16,9 @@
 # A module isn't deployed on its own, so init, plan, apply and destroy work on one of the examples.
 # EXAMPLE chooses which: default (the default) or complete. Its state is a local file in the example's
 # folder, so don't delete that folder while the example is deployed.
+#
+# plan, apply and the destroy commands warn if your copy is missing commits from main on GitHub, because
+# the example would then use an old version of the module.
 #
 # destroy-non-protected keeps PROTECTED_RESOURCES. It stops without destroying anything if the plan
 # would delete one of them, for example because it depends on a resource being destroyed.
@@ -54,6 +57,23 @@ is_protected() {
   return 1
 }
 
+# Warn if origin/main has commits this copy doesn't. Never stops the command: it may be deliberate,
+# and GitHub may be unreachable.
+warn_if_behind() {
+  local behind
+  # Fail instead of prompting for a sign-in, and give up on a connection that stalls
+  if ! GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" \
+    git -C "$TF_DIR" -c http.lowSpeedLimit=1 -c http.lowSpeedTime=10 fetch --quiet origin main 2>/dev/null; then
+    echo "WARNING: couldn't check GitHub, so your copy may be out of date." >&2
+    return 0
+  fi
+  behind="$(git -C "$TF_DIR" rev-list --count HEAD..FETCH_HEAD)"
+  if [ "$behind" -gt 0 ]; then
+    echo "WARNING: your copy is missing $behind commit(s) from main on GitHub. The example will use" >&2
+    echo "         an old version of the module. Update it (git pull, or merge main into your branch) and plan again." >&2
+  fi
+}
+
 need_azure() {
   if ! az account show --output none 2>/dev/null; then
     echo "Not logged in to Azure. Run 'az login' first." >&2
@@ -68,6 +88,10 @@ need_init() {
 
 command="${1:-}"
 [ $# -gt 0 ] && shift
+
+case "$command" in
+  plan | apply | destroy | destroy-non-protected) warn_if_behind ;;
+esac
 
 case "$command" in
   init)
@@ -92,6 +116,15 @@ case "$command" in
     need_azure
     need_init
     if [ $# -eq 0 ] && [ -f "$TF_DIR/$PLAN_FILE" ]; then
+      # Terraform applies a saved plan without asking, so show it and ask here
+      tf show "$PLAN_FILE"
+      echo "This plan was saved at $(date -r "$TF_DIR/$PLAN_FILE" '+%Y-%m-%d %H:%M')." >&2
+      answer=""
+      read -r -p "Apply it to the $EXAMPLE example? Only 'yes' will be accepted: " answer || true
+      if [ "$answer" != "yes" ]; then
+        echo "Cancelled, nothing was changed. The plan is still saved: run plan again to replace it." >&2
+        exit 1
+      fi
       tf apply -input=false "$PLAN_FILE"
       rm -f "$TF_DIR/$PLAN_FILE"
     else
